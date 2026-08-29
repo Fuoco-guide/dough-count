@@ -62,6 +62,11 @@ function localStore(){
       if(s.taps.length > 500) s.taps = s.taps.slice(-100);
       put(s);
     },
+    clearTaps: function(){
+      var s = get();
+      s.taps = [];          // counts is not touched here, on purpose
+      put(s);
+    },
     save: function(items, newService){
       var s = get(), keep = {};
       items.forEach(function(i){ keep[i.id] = 1; });
@@ -114,6 +119,11 @@ function cloudStore(){
           if(CURRENT && CURRENT.taps.length > 500){
             F.updateDoc(ref, {taps: CURRENT.taps.slice(-100)}).catch(function(){});
           }
+        },
+        clearTaps: function(){
+          // updateDoc with a single field. counts is never named here, so it
+          // cannot be written. Do NOT turn this into setDoc.
+          F.updateDoc(ref, {taps: []}).catch(function(){ setSync('error'); });
         },
         save: function(items, newService){
           var s = CURRENT || defaultState(), keep = {}, counts = {};
@@ -269,8 +279,8 @@ function openTaps(){
   var summary = CURRENT.items.map(function(it){
     var gone = out[it.id]||0, added = back[it.id]||0;
     return '<div class="r"><span class="n">'+esc(it.name)+'</span>'+
-           '<span class="v"><b>'+gone+'</b> out'+(added?' &middot; '+added+' back':'')+
-           ' &middot; '+countOf(it.id)+' left</span></div>';
+           '<span class="v"><b>'+countOf(it.id)+'</b> left of '+it.start+
+           ' &middot; '+gone+' out'+(added?', '+added+' back':'')+'</span></div>';
   }).join('');
 
   var rows = log.slice().reverse().map(function(l){
@@ -288,11 +298,23 @@ function openTaps(){
     '<div class="tapsum">'+summary+'</div>'+
     (rows ? '<div class="taplist">'+rows+'</div>'
           : '<p class="note">No taps yet.</p>')+
-    '<div class="sheetbtns"><button class="btn primary" type="button" id="closetaps">Close</button></div>'+
-    '</div></div>';
+    (rows ? '<p class="note" style="margin:16px 0 0">Clearing the list wipes the tap history only. Every count on the circles stays exactly where it is. To reset the counts you use Start new service in Setup.</p>' : '')+
+    '<div class="sheetbtns">'+
+    (rows ? '<button class="btn" type="button" id="cleartaps">Clear list</button>' : '')+
+    '<button class="btn primary" type="button" id="closetaps">Close</button>'+
+    '</div></div></div>';
   function close(){ root.innerHTML = ''; }
   document.getElementById('closetaps').onclick = close;
   document.getElementById('scrim').onclick = function(ev){ if(ev.target.id === 'scrim') close(); };
+  var cb = document.getElementById('cleartaps');
+  if(cb){
+    var armed = false;
+    cb.onclick = function(){
+      if(!armed){ armed = true; cb.classList.add('danger'); cb.textContent = 'Tap again to clear'; return; }
+      store.clearTaps();
+      close();
+    };
+  }
 }
 
 /* ---------- setup sheet ---------- */
