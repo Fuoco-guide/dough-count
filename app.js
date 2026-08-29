@@ -206,7 +206,7 @@ function cardHTML(it){
     '<circle class="ring-fg" cx="58" cy="58" r="50" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+(C*(1-pct)).toFixed(1)+'" transform="rotate(-90 58 58)"></circle>'+
     '</svg><div class="numwrap"><div class="num">'+count+'</div></div></div>'+
     '<div class="meta"><div class="name">'+esc(it.name)+'</div>'+
-    '<div class="sub">of '+it.start+' &middot; warn at '+it.low+'</div>'+pill+'</div>'+
+    '<div class="sub">of '+it.start+' &middot; low '+it.low+'</div>'+pill+'</div>'+
     '<button class="plus" type="button" data-plus="'+esc(it.id)+'" aria-label="Add one '+esc(it.name)+'">+1</button></div>';
 }
 
@@ -214,23 +214,15 @@ function render(){
   if(!CURRENT) return;
   var h = '';
   h += '<div class="head"><div class="brand">Dough <b>Count</b></div>'+
-       '<button class="ghost" type="button" id="setup">Setup</button></div>';
+       '<div class="headbtns">'+
+       '<button class="ghost" type="button" id="taps">Taps</button>'+
+       '<button class="ghost" type="button" id="setup">Setup</button>'+
+       '</div></div>';
   h += '<div class="syncrow"><span class="dot" id="syncdot"></span><span id="synctext"></span></div>';
   h += '<div class="cards">' + CURRENT.items.map(cardHTML).join('') + '</div>';
 
-  var log = liveTaps(), undone = {};
-  log.forEach(function(l){ if(l.u) undone[l.u] = 1; });
-  var real = log.filter(function(l){ return !l.u; });
-  if(!real.length){
+  if(!liveTaps().length){
     h += '<div class="hint">Tap a circle each time one goes out. Use +1 if you tap by mistake. Open Setup at the start of service to set the names and how many you made.</div>';
-  } else {
-    var rows = real.slice(-6).reverse().map(function(l){
-      var n = '';
-      CURRENT.items.forEach(function(x){ if(x.id === l.i) n = x.name; });
-      return '<div class="row'+(undone[l.e]?' undone':'')+'"><span class="d">'+(l.d>0?'+':'')+l.d+'</span>'+
-             '<span>'+esc(n)+'</span><span style="margin-left:auto">'+clock(l.t)+'</span></div>';
-    }).join('');
-    h += '<div class="log"><div class="lbl">Last taps</div>'+rows+'</div>';
   }
 
   var la = lastAction();
@@ -241,6 +233,7 @@ function render(){
   paintSync();
 
   document.getElementById('setup').onclick = openSheet;
+  document.getElementById('taps').onclick = openTaps;
   var u = document.getElementById('undo');
   if(u) u.onclick = function(){ undoLast(); };
 
@@ -257,6 +250,49 @@ function render(){
     c.onclick = hit;
     c.onkeydown = function(ev){ if(ev.key===' ' || ev.key==='Enter'){ ev.preventDefault(); hit(); } };
   });
+}
+
+/* ---------- taps sheet ---------- */
+
+function openTaps(){
+  var root = document.getElementById('sheet-root');
+  var log = liveTaps(), undone = {};
+  log.forEach(function(l){ if(l.u) undone[l.u] = 1; });
+
+  var out = {}, back = {};
+  log.forEach(function(l){
+    if(l.u || undone[l.e]) return;
+    if(l.d < 0) out[l.i] = (out[l.i]||0) - l.d;
+    else back[l.i] = (back[l.i]||0) + l.d;
+  });
+
+  var summary = CURRENT.items.map(function(it){
+    var gone = out[it.id]||0, added = back[it.id]||0;
+    return '<div class="r"><span class="n">'+esc(it.name)+'</span>'+
+           '<span class="v"><b>'+gone+'</b> out'+(added?' &middot; '+added+' back':'')+
+           ' &middot; '+countOf(it.id)+' left</span></div>';
+  }).join('');
+
+  var rows = log.slice().reverse().map(function(l){
+    var n = '';
+    CURRENT.items.forEach(function(x){ if(x.id === l.i) n = x.name; });
+    var label = l.u ? 'undo' : '';
+    return '<div class="row'+(undone[l.e]?' undone':'')+'">'+
+           '<span class="d">'+(l.d>0?'+':'')+l.d+'</span>'+
+           '<span>'+esc(n)+(label?' <span style="opacity:.6">('+label+')</span>':'')+'</span>'+
+           '<span class="t">'+clock(l.t)+'</span></div>';
+  }).join('');
+
+  root.innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Taps">'+
+    '<h2>This service</h2><p class="note">Everything tapped since the last reset, newest first.</p>'+
+    '<div class="tapsum">'+summary+'</div>'+
+    (rows ? '<div class="taplist">'+rows+'</div>'
+          : '<p class="note">No taps yet.</p>')+
+    '<div class="sheetbtns"><button class="btn primary" type="button" id="closetaps">Close</button></div>'+
+    '</div></div>';
+  function close(){ root.innerHTML = ''; }
+  document.getElementById('closetaps').onclick = close;
+  document.getElementById('scrim').onclick = function(ev){ if(ev.target.id === 'scrim') close(); };
 }
 
 /* ---------- setup sheet ---------- */
